@@ -9,11 +9,6 @@ import cv2
 
 CAMERA_PROBE_LIMIT = 8      # device indices to probe when names aren't available
 
-
-def _cv_backend():
-    return cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY
-
-
 def _device_names():
     """Real DirectShow device names on Windows. Empty list if pygrabber is absent."""
     if sys.platform != "win32":
@@ -23,7 +18,6 @@ def _device_names():
         return list(FilterGraph().get_input_devices())
     except Exception:
         return []
-
 
 def normalize_url(text):
     """Accept what people actually type for a phone: '192.168.1.5:8080',
@@ -39,22 +33,25 @@ def normalize_url(text):
         text += "/video"
     return text
 
-
 def open_camera(source):
     """Open a device index or a stream URL. Returns (cap, first_frame) or (None, None)."""
-    if isinstance(source, int):
-        cap = cv2.VideoCapture(source, _cv_backend())
+    # Some virtual cameras (DroidCam Video) only open under MSMF, others only
+    # under DirectShow, so on Windows try both.
+    if not isinstance(source, int):
+        attempts = [(source,)]
+    elif sys.platform == "win32":
+        attempts = [(source, cv2.CAP_DSHOW), (source, cv2.CAP_MSMF)]
     else:
-        cap = cv2.VideoCapture(source)
-
-    if cap.isOpened():
-        ok, frame = cap.read()
-        if ok and frame is not None:
-            cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-            return cap, frame
-    cap.release()
+        attempts = [(source, cv2.CAP_ANY)]
+    for args in attempts:
+        cap = cv2.VideoCapture(*args)
+        if cap.isOpened():
+            ok, frame = cap.read()
+            if ok and frame is not None:
+                cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+                return cap, frame
+        cap.release()
     return None, None
-
 
 def detect_cameras():
     """Probe local capture devices. Returns [(index, name, width, height), ...]."""
@@ -78,7 +75,6 @@ def detect_cameras():
     except Exception:
         pass
     return found
-
 
 def choose_source(preferred=None):
     """Return (source, label). Auto-selects when exactly one camera exists."""
@@ -122,7 +118,6 @@ def choose_source(preferred=None):
                 return normalize_url(url), "Phone/Stream"
             continue
         print("   Out of range.")
-
 
 class LatestFrame:
     """Reads the camera on a background thread and keeps only the newest frame.
