@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+hand_landmarker.task
+hand_landmarker.task.part
+.claude/
+.pytest_cache/
